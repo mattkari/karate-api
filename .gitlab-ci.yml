@@ -1,0 +1,190 @@
+# GitLab CI/CD Pipeline for Loan API Automation Framework
+# Supports parallel execution and multiple environments
+#
+# SSL/TLS Configuration:
+# Set these CI/CD variables for corporate proxy environments:
+#   - TRUSTSTORE_CONTENT (base64 encoded truststore)
+#   - TRUSTSTORE_PASSWORD
+#   - KEYSTORE_CONTENT (base64 encoded keystore, optional)
+#   - KEYSTORE_PASSWORD (optional)
+
+stages:
+  - build
+  - test
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_CLI_OPTS: "--batch-mode --errors --fail-at-end --show-version"
+
+# Cache Maven dependencies between jobs
+cache:
+  key: ${CI_COMMIT_REF_SLUG}
+  paths:
+    - .m2/repository/
+
+# Build stage - compile and download dependencies
+build:
+  stage: build
+  image: maven:3.9.6-eclipse-temurin-17-alpine
+  script:
+    - mvn $MAVEN_CLI_OPTS clean install -DskipTests
+  artifacts:
+    paths:
+      - target/
+    expire_in: 1 hour
+  only:
+    - merge_requests
+    - main
+    - develop
+
+# Test against Development Environment
+test:dev:
+  stage: test
+  image: maven:3.9.6-eclipse-temurin-17-alpine
+  dependencies:
+    - build
+  variables:
+    KARATE_ENV: "dev"
+  script:
+    - mvn $MAVEN_CLI_OPTS test -Dkarate.env=$KARATE_ENV
+  artifacts:
+    when: always
+    paths:
+      - target/karate-reports/
+      - target/surefire-reports/
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+    expire_in: 30 days
+  only:
+    - merge_requests
+    - main
+    - develop
+  tags:
+    - docker
+
+# Test against SIT Environment
+test:sit:
+  stage: test
+  image: maven:3.9.6-eclipse-temurin-17-alpine
+  dependencies:
+    - build
+  variables:
+    KARATE_ENV: "sit"
+  script:
+    - mvn $MAVEN_CLI_OPTS test -Dkarate.env=$KARATE_ENV
+  artifacts:
+    when: always
+    paths:
+      - target/karate-reports/
+      - target/surefire-reports/
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+    expire_in: 30 days
+  only:
+    - main
+    - develop
+  tags:
+    - docker
+
+# Run Smoke Tests only
+test:smoke:
+  stage: test
+  image: maven:3.9.6-eclipse-temurin-17-alpine
+  dependencies:
+    - build
+  variables:
+    KARATE_ENV: "dev"
+  script:
+    - mvn $MAVEN_CLI_OPTS test -Dkarate.env=$KARATE_ENV -Dkarate.options="--tags @smoke"
+  artifacts:
+    when: always
+    paths:
+      - target/karate-reports/
+    expire_in: 7 days
+  only:
+    - merge_requests
+    - main
+  tags:
+    - docker
+
+# Run E2E Tests (manual trigger, available on scheduled pipelines or main/develop)
+test:e2e:
+  stage: test
+  image: maven:3.9.6-eclipse-temurin-17-alpine
+  dependencies:
+    - build
+  variables:
+    KARATE_ENV: "sit"
+  script:
+    - mvn $MAVEN_CLI_OPTS test -Dkarate.env=$KARATE_ENV -Dkarate.options="--tags @e2e"
+  artifacts:
+    when: always
+    paths:
+      - target/karate-reports/
+      - target/surefire-reports/
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+    expire_in: 30 days
+  when: manual
+  only:
+    - schedules
+    - main
+    - develop
+  tags:
+    - docker
+
+# Parallel test execution demonstration
+test:parallel:
+  stage: test
+  image: maven:3.9.6-eclipse-temurin-17-alpine
+  dependencies:
+    - build
+  variables:
+    KARATE_ENV: "dev"
+  script:
+    - mvn $MAVEN_CLI_OPTS test -Dtest=AllTests -Dkarate.env=$KARATE_ENV
+  artifacts:
+    when: always
+    paths:
+      - target/karate-reports/
+    expire_in: 7 days
+  only:
+    - merge_requests
+  tags:
+    - docker
+
+# Test with SSL/TLS Configuration (for corporate proxy environments)
+# Requires CI/CD variables: TRUSTSTORE_CONTENT, TRUSTSTORE_PASSWORD
+test:with-ssl:
+  stage: test
+  image: maven:3.9.6-eclipse-temurin-17-alpine
+  dependencies:
+    - build
+  variables:
+    KARATE_ENV: "sit"
+  before_script:
+    # Decode truststore from base64 CI/CD variable
+    - mkdir -p /tmp/certs
+    - echo "$TRUSTSTORE_CONTENT" | base64 -d > /tmp/certs/truststore.jks
+    # Optionally decode keystore if mutual TLS is required
+    - if [ -n "$KEYSTORE_CONTENT" ]; then echo "$KEYSTORE_CONTENT" | base64 -d > /tmp/certs/keystore.jks; fi
+  script:
+    - mvn $MAVEN_CLI_OPTS test -Dkarate.env=$KARATE_ENV
+      -Djavax.net.ssl.trustStore=/tmp/certs/truststore.jks
+      -Djavax.net.ssl.trustStorePassword=$TRUSTSTORE_PASSWORD
+      -Djavax.net.ssl.keyStore=/tmp/certs/keystore.jks
+      -Djavax.net.ssl.keyStorePassword=$KEYSTORE_PASSWORD
+  artifacts:
+    when: always
+    paths:
+      - target/karate-reports/
+      - target/surefire-reports/
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+    expire_in: 30 days
+  only:
+    - main
+    - develop
+  when: manual
+  tags:
+    - docker

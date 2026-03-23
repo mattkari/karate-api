@@ -1,0 +1,43 @@
+// Development Environment Configuration
+{
+    // API Base URLs
+    baseUrl: 'https://api.dev.banking.com',
+
+    // Loan Pricing Service
+    pricingServiceUrl: 'https://pricing-service.dev.banking.com',
+
+    // Loan Origination Service
+    originationServiceUrl: 'https://origination-service.dev.banking.com',
+
+    // Kafka Configuration
+    kafkaBootstrap: 'kafka-dev.banking.com:9092',
+    kafkaTopicPricing: 'loan.pricing.events',
+    kafkaTopicOrigination: 'loan.origination.events',
+
+    // Database Configuration (use environment variables or CI/CD secrets in production)
+    dbUrl: 'jdbc:postgresql://db-dev.banking.com:5432/loans_dev',
+    dbUser: java.lang.System.getenv('DB_USER') || 'test_automation_user',
+    dbPassword: java.lang.System.getenv('DB_PASSWORD') || '',
+
+    // Retry Configuration (dev - shorter timeouts)
+    retryMaxAttempts: 5,
+    retryIntervalMs: 2000,
+    kafkaPollTimeoutMs: 30000,
+
+    // Timeouts (ms)
+    connectTimeout: 30000,
+    readTimeout: 30000,
+
+    // SSL/TLS Configuration for Corporate Proxy
+    // Option 1: Specify keystore/truststore paths (recommended for corporate environments)
+    trustStorePath: null,  // e.g., '/path/to/corporate-truststore.jks' or 'C:/Users/username/certs/truststore.jks'
+    trustStorePassword: null,  // e.g., 'changeit'
+    keyStorePath: null,  // e.g., '/path/to/client-keystore.jks'
+    keyStorePassword: null,  // e.g., 'changeit'
+
+    // Option 2: Use insecure mode (bypasses SSL validation - NOT recommended for production)
+    sslInsecure: false,
+
+    // Option 3: Default SSL enabled (uses Java default truststore)
+    sslEnabled: true
+}
